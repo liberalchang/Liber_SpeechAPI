@@ -2,6 +2,11 @@
 
 独立语音服务。文字转语音用 Chatterbox，语音转文字用 faster-whisper 或 Qwen3-ASR。主服务只发 HTTP 请求，不在自己的进程里加载这些权重。
 
+**后端仓库**：https://github.com/liberalchang/Liber_SpeechAPI  
+**维护镜像仓**：https://github.com/liberalchang/liber_openclaw （子模块路径 `Liber_SpeechAPI/`）
+
+默认本机连接地址：`http://127.0.0.1:5555`
+
 ## 本机插件
 
 在 LiberAstra「资源 → 插件」里安装并启用「Liber Speech」时：
