@@ -1,0 +1,62 @@
+# 把这个目录拷到局域网显卡主机上单独启动：
+#   docker compose up -d --build
+# LiberAstra 里添加 Provider「Liber Speech API」，Base URL 填 http://<显卡主机IP>:5555
+
+services:
+  liber-speech:
+    build: .
+    image: liberastra-speech:latest
+    restart: unless-stopped
+    # 当前镜像里 torchvision 与 torch 版本不一致。重建镜像前，每次启动先卸掉。
+    command: ["bash", "-lc", "pip uninstall -y torchvision >/dev/null 2>&1 || true; exec uvicorn server:app --host 0.0.0.0 --port 5555"]
+    ports:
+      - "5555:5555"
+    environment:
+      LIBER_SPEECH_DEVICE: ${LIBER_SPEECH_DEVICE:-auto}
+      LIBER_SPEECH_API_KEY: ${LIBER_SPEECH_API_KEY:-}
+      LIBER_SPEECH_ASR_MODEL: ${LIBER_SPEECH_ASR_MODEL:-large-v3}
+      # 不传 model 时的默认合成包。multilingual 仍是 multilingual_v2 的别名
+      LIBER_SPEECH_TTS_MODEL: ${LIBER_SPEECH_TTS_MODEL:-multilingual_v3}
+      # 换音：Chatterbox VC 默认；Seed-VC / Demucs 权重按 /models 下的固定目录读取
+      LIBER_SPEECH_VC_MODEL: ${LIBER_SPEECH_VC_MODEL:-chatterbox}
+      LIBER_SPEECH_FILES_DIR: /data/files
+      LIBER_SPEECH_SEEDVC_DIR: ${LIBER_SPEECH_SEEDVC_DIR:-/models/Seed-VC}
+      LIBER_SPEECH_WHISPER_SMALL_DIR: ${LIBER_SPEECH_WHISPER_SMALL_DIR:-/models/whisper-small}
+      LIBER_SPEECH_CAMPPLUS_DIR: ${LIBER_SPEECH_CAMPPLUS_DIR:-/models/campplus}
+      LIBER_SPEECH_BIGVGAN_DIR: ${LIBER_SPEECH_BIGVGAN_DIR:-/models/bigvgan_v2_22khz_80band_256x}
+      LIBER_SPEECH_DEMUCS_DIR: ${LIBER_SPEECH_DEMUCS_DIR:-/models/demucs}
+      HF_HOME: /models
+      HUGGINGFACE_HUB_CACHE: /models
+      TORCH_HOME: /models
+      # 1 时只读本地缓存，不再访问 Hugging Face
+      HF_HUB_OFFLINE: ${HF_HUB_OFFLINE:-0}
+      TRANSFORMERS_OFFLINE: ${TRANSFORMERS_OFFLINE:-0}
+    volumes:
+      # 未设置时用命名卷；设成宿主机目录则直接挂载已有权重
+      - ${LIBER_SPEECH_MODELS_DIR:-speech-models}:/models
+      - speech-results:/data/results
+      - speech-files:/data/files
+      # 接口代码挂载进容器，改模型列表接口时不用重新构建镜像
+      - ./server.py:/app/server.py:ro
+      - ./engine.py:/app/engine.py:ro
+      - ./params.py:/app/params.py:ro
+      - ./validation.py:/app/validation.py:ro
+      - ./files.py:/app/files.py:ro
+      - ./help_api.py:/app/help_api.py:ro
+      - ./postprocess.py:/app/postprocess.py:ro
+      - ./third_party:/app/third_party:ro
+      # 中文分词模型。宿主机已有 ~/.pkuseg 时挂进来，避免再从 GitHub 下载
+      - ${PKUSEG_HOST_DIR:-pkuseg-home}:/root/.pkuseg
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+volumes:
+  speech-models:
+  speech-results:
+  speech-files:
+  pkuseg-home:
