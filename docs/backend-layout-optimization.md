@@ -1,3 +1,4 @@
+> **Phase 2 落地说明（2026-11-29）**：业务代码已按本方案分层为 speech_service/（api / engine / adapters / schemas / workflows），根目录保留 server.py 等兼容 shim；Docker 挂载收口为 server.py + speech_service/ + 	hird_party/。下文 Phase 1 方案正文保留作背景与参考项目说明。
 # Liber_SpeechAPI 后端目录扁平化优化方案
 
 - **状态**：正式优化方案（Phase 1 交付）

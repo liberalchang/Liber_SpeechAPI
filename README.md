@@ -47,7 +47,7 @@ Invoke-RestMethod http://127.0.0.1:5555/api/v1/health
 Invoke-RestMethod http://127.0.0.1:5555/api/v1/models
 ```
 
-`docker-compose.yml` 把宿主机的 `server.py` 和 `engine.py` 等只读挂进容器。改这些文件后重启容器即可，不必每次重建镜像。改 `Dockerfile` 或 `requirements.txt` 才需要 `docker compose build`。
+`docker-compose.yml` 把宿主机的入口 `server.py`、`speech_service/` 包与 `third_party/` 只读挂进容器。改这些文件后重启容器即可，不必每次重建镜像。改 `Dockerfile` 或 `requirements.txt` 才需要 `docker compose build`。
 
 默认端口是 `5555`。`NVIDIA_VISIBLE_DEVICES` 决定容器能看见哪一张卡。远程客户端把 OpenClaw 插件的 `baseUrl` 改成 `http://<主机IP>:5555`。
 
