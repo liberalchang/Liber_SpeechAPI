@@ -183,4 +183,23 @@ curl -X POST http://speech:5555/api/v2/vc/convert \
 
 ## Seed-VC 许可证
 
-`services/speech/third_party/seed_vc/` 来自 [Plachtaa/Seed-VC](https://github.com/Plachtaa/Seed-VC)，按 GPL-3.0 引入，许可证和上游 commit 见该目录的 `LICENSE` / `UPSTREAM.md`。分发安装包时需要一并提供许可证和源码说明；模型权重不随仓库分发。
+`third_party/seed_vc/`（同步自 `LiberAstra/services/speech/third_party/seed_vc/`）来自 [Plachtaa/Seed-VC](https://github.com/Plachtaa/Seed-VC)，按 GPL-3.0 引入，许可证和上游 commit 见该目录的 `LICENSE` / `UPSTREAM.md`。分发安装包时需要一并提供许可证和源码说明；模型权重不随仓库分发。
+
+## 参考项目与上游原仓库
+
+- **参考项目原仓库**：https://github.com/liberalchang/Liber_SpeechAPI
+  - **版本关系说明**：本仓库当前 `main` 分支已于提交 `a374811` 切换为扁平生产树；早期分层参考版本（`src/liber_speech/{api,cli,config,engines}`）位于本仓库历史提交 `1ce00db` 及之前。
+- **本地分层参考树**：LiberAstra 仓库内 `参考项目/Liber_SpeechAPI`（保留历史提交 `1ce00db` 的 `src/liber_speech/` 分层结构）。
+- **当前生产实现**：本仓扁平树 / LiberAstra `services/speech`（围绕 LiberAstra 与 OpenClaw 的独立生产实现，接口形态参考原项目，并扩展了 v2 JSON API、Chatterbox 11 包、faster-whisper + Qwen3-ASR、Chatterbox VC / Seed-VC 与 Demucs 分离）。
+- **后端分层优化方案**：见 [docs/backend-layout-optimization.md](docs/backend-layout-optimization.md)（规划 `speech_service/` 分层包、VC 独立层级与 `uvicorn server:app` 兼容 shim，将在后续 Phase 2 实施）。
+
+### 上游引擎与核心依赖
+
+| 能力 | 上游项目 | 原仓库链接 | 备注 / 许可证 |
+| --- | --- | --- | --- |
+| TTS / VC | **Chatterbox**（Resemble AI） | https://github.com/resemble-ai/chatterbox | 11 个 TTS 合成包与 Chatterbox VC（MIT） |
+| ASR（主力） | **faster-whisper**（SYSTRAN） | https://github.com/SYSTRAN/faster-whisper | `large-v3` / `large-v3-turbo`（MIT） |
+| ASR（中文增强） | **Qwen3-ASR**（QwenLM） | https://github.com/QwenLM/Qwen3-ASR | `Qwen3-ASR-1.7B` + `Qwen3-ForcedAligner-0.6B`（Apache-2.0） |
+| VC（高级换音） | **Seed-VC**（Plachtaa） | https://github.com/Plachtaa/Seed-VC | V1 推理模块 vendored 至 `third_party/seed_vc/`（**GPL-3.0**） |
+| 音频分离 | **Demucs**（Meta / Facebook Research） | https://github.com/facebookresearch/demucs | `htdemucs` 人声/伴奏分离（MIT） |
+| 历史参考 ASR | **insanely-fast-whisper** | https://github.com/Vaibhavs10/insanely-fast-whisper | 原参考项目（`1ce00db`）曾用，当前生产已切换为 faster-whisper / Qwen3-ASR |
