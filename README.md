@@ -7,6 +7,65 @@
 
 默认本机连接地址：`http://127.0.0.1:5555`
 
+OpenClaw 侧插件见 [liber-speech-provider](https://github.com/liberalchang/liber_openclaw/tree/main/plugins/liber-speech-provider)（ClawHub：[`liber-speech-provider`](https://clawhub.ai/liberalchang/liber-speech-provider)）。
+
+## Agent / 运维：安装后端
+
+Windows / Linux 均可（需 Docker + 推荐 NVIDIA Container Toolkit）。
+
+```bash
+# 1. 克隆
+git clone https://github.com/liberalchang/Liber_SpeechAPI.git
+cd Liber_SpeechAPI
+
+# 或作为 liber_openclaw 子模块：
+# git clone --recurse-submodules https://github.com/liberalchang/liber_openclaw.git
+# cd liber_openclaw/Liber_SpeechAPI
+
+# 2. 环境变量（不要把填了密钥的 .env 提交进仓库）
+cp .env.example .env
+# 按需改 LIBER_SPEECH_API_KEY / LIBER_SPEECH_DEVICE / LIBER_SPEECH_MODELS_DIR 等
+
+# 3. 构建并启动（默认端口 5555）
+docker compose build
+docker compose up -d
+
+# 4. 探活
+curl http://127.0.0.1:5555/api/v1/health
+curl http://127.0.0.1:5555/api/v1/models
+```
+
+PowerShell 等价：
+
+```powershell
+git clone https://github.com/liberalchang/Liber_SpeechAPI.git
+cd Liber_SpeechAPI
+Copy-Item .env.example .env
+docker compose build
+docker compose up -d
+Invoke-RestMethod http://127.0.0.1:5555/api/v1/health
+Invoke-RestMethod http://127.0.0.1:5555/api/v1/models
+```
+
+`docker-compose.yml` 把宿主机的 `server.py` 和 `engine.py` 等只读挂进容器。改这些文件后重启容器即可，不必每次重建镜像。改 `Dockerfile` 或 `requirements.txt` 才需要 `docker compose build`。
+
+默认端口是 `5555`。`NVIDIA_VISIBLE_DEVICES` 决定容器能看见哪一张卡。远程客户端把 OpenClaw 插件的 `baseUrl` 改成 `http://<主机IP>:5555`。
+
+## 硬件要求
+
+| 项 | 建议 |
+| --- | --- |
+| GPU | **推荐 NVIDIA GPU（CUDA）**。`LIBER_SPEECH_DEVICE=cpu` 可跑，但 ASR/TTS/VC 明显更慢，不适合实时听写 |
+| 显存 | 服务按请求加载模型，结束后释放（见下方「显存」）。单卡 **≥12GB** 更稳妥跑齐 ASR + TTS + VC；**24GB** 余量大。仅 turbo ASR + 轻量 TTS 时 8GB 级也可能勉强，但高峰与多能力切换更易吃紧 |
+| 磁盘 | 模型权重体积大（数十 GB 量级，视启用能力而定），**SSD 推荐**。主要权重见「离线权重」表与 `LIBER_SPEECH_MODELS_DIR`（容器内 `/models`） |
+| 网络 | **首次**拉取 Hugging Face / 权重需联网；可离线预置 `models` 后设 `HF_HUB_OFFLINE=1` / `TRANSFORMERS_OFFLINE=1` |
+
+粗算占用方向（非精确峰值，因精度/并发/框架缓存而异）：
+
+- ASR `large-v3`：显存需求高于 `large-v3-turbo`；实时听写冷启动优先考虑 turbo
+- TTS `multilingual_v3`（Chatterbox）：与 ASR 不会同请求常驻，但仍建议为切换留余量
+- VC（Chatterbox / Seed-VC）+ 可选 Demucs：额外权重与临时占用，12GB+ 更从容
+
 ## 本机插件
 
 在 LiberAstra「资源 → 插件」里安装并启用「Liber Speech」时：
@@ -14,24 +73,9 @@
 - 仓库里的 `services/speech` 由插件页安装后启动：`python -m uvicorn server:app`，端口 `5555`。语音和深度共用一份 Python 环境（含 PyTorch）。开发时在 `%LOCALAPPDATA%\LiberAstra\plugin-runtime`，安装包在 `%LOCALAPPDATA%\LiberAstra\data\plugins\runtime`。已经装过就不再重装。权重目录是 `data/plugins/speech/models`（Windows 安装包是 `%LOCALAPPDATA%\LiberAstra\data\plugins\speech\models`）。第一次合成时由服务自己下载到这个目录。
 - 已发布的 LiberSpeech 安装包在 `C:\Program Files\LiberSpeech`，用 `docker compose` 启动，权重留在安装包自己的 Docker 卷里。
 
-## 启动
+## 启动（补充）
 
-在显卡主机上进入本目录，先复制环境变量：
-
-```bash
-cp .env.example .env
-```
-
-装过 `qwen-asr` 之后需要重新构建镜像，再启动：
-
-```bash
-docker compose build
-docker compose up -d
-```
-
-`docker-compose.yml` 把宿主机的 `server.py` 和 `engine.py` 只读挂进容器。改这两个文件后重启容器即可，不必每次重建镜像。改 `Dockerfile` 或 `requirements.txt` 才需要 `docker compose build`。
-
-默认端口是 `5555`。`NVIDIA_VISIBLE_DEVICES` 决定容器能看见哪一张卡。
+装过 `qwen-asr` 之后需要重新构建镜像，再 `docker compose up -d`。
 
 ## 环境变量
 
