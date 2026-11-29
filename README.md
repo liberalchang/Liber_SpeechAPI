@@ -2,80 +2,31 @@
 
 独立语音服务。文字转语音用 Chatterbox，语音转文字用 faster-whisper 或 Qwen3-ASR。主服务只发 HTTP 请求，不在自己的进程里加载这些权重。
 
-**后端仓库**：https://github.com/liberalchang/Liber_SpeechAPI  
-**维护镜像仓**：https://github.com/liberalchang/liber_openclaw （子模块路径 `Liber_SpeechAPI/`）
-
-默认本机连接地址：`http://127.0.0.1:5555`
-
-OpenClaw 侧插件见 [liber-speech-provider](https://github.com/liberalchang/liber_openclaw/tree/main/plugins/liber-speech-provider)（ClawHub：[`liber-speech-provider`](https://clawhub.ai/liberalchang/liber-speech-provider)）。
-
-## Agent / 运维：安装后端
-
-Windows / Linux 均可（需 Docker + 推荐 NVIDIA Container Toolkit）。
-
-```bash
-# 1. 克隆
-git clone https://github.com/liberalchang/Liber_SpeechAPI.git
-cd Liber_SpeechAPI
-
-# 或作为 liber_openclaw 子模块：
-# git clone --recurse-submodules https://github.com/liberalchang/liber_openclaw.git
-# cd liber_openclaw/Liber_SpeechAPI
-
-# 2. 环境变量（不要把填了密钥的 .env 提交进仓库）
-cp .env.example .env
-# 按需改 LIBER_SPEECH_API_KEY / LIBER_SPEECH_DEVICE / LIBER_SPEECH_MODELS_DIR 等
-
-# 3. 构建并启动（默认端口 5555）
-docker compose build
-docker compose up -d
-
-# 4. 探活
-curl http://127.0.0.1:5555/api/v1/health
-curl http://127.0.0.1:5555/api/v1/models
-```
-
-PowerShell 等价：
-
-```powershell
-git clone https://github.com/liberalchang/Liber_SpeechAPI.git
-cd Liber_SpeechAPI
-Copy-Item .env.example .env
-docker compose build
-docker compose up -d
-Invoke-RestMethod http://127.0.0.1:5555/api/v1/health
-Invoke-RestMethod http://127.0.0.1:5555/api/v1/models
-```
-
-`docker-compose.yml` 把宿主机的入口 `server.py`、`speech_service/` 包与 `third_party/` 只读挂进容器。改这些文件后重启容器即可，不必每次重建镜像。改 `Dockerfile` 或 `requirements.txt` 才需要 `docker compose build`。
-
-默认端口是 `5555`。`NVIDIA_VISIBLE_DEVICES` 决定容器能看见哪一张卡。远程客户端把 OpenClaw 插件的 `baseUrl` 改成 `http://<主机IP>:5555`。
-
-## 硬件要求
-
-| 项 | 建议 |
-| --- | --- |
-| GPU | **推荐 NVIDIA GPU（CUDA）**。`LIBER_SPEECH_DEVICE=cpu` 可跑，但 ASR/TTS/VC 明显更慢，不适合实时听写 |
-| 显存 | 服务按请求加载模型，结束后释放（见下方「显存」）。单卡 **≥12GB** 更稳妥跑齐 ASR + TTS + VC；**24GB** 余量大。仅 turbo ASR + 轻量 TTS 时 8GB 级也可能勉强，但高峰与多能力切换更易吃紧 |
-| 磁盘 | 模型权重体积大（数十 GB 量级，视启用能力而定），**SSD 推荐**。主要权重见「离线权重」表与 `LIBER_SPEECH_MODELS_DIR`（容器内 `/models`） |
-| 网络 | **首次**拉取 Hugging Face / 权重需联网；可离线预置 `models` 后设 `HF_HUB_OFFLINE=1` / `TRANSFORMERS_OFFLINE=1` |
-
-粗算占用方向（非精确峰值，因精度/并发/框架缓存而异）：
-
-- ASR `large-v3`：显存需求高于 `large-v3-turbo`；实时听写冷启动优先考虑 turbo
-- TTS `multilingual_v3`（Chatterbox）：与 ASR 不会同请求常驻，但仍建议为切换留余量
-- VC（Chatterbox / Seed-VC）+ 可选 Demucs：额外权重与临时占用，12GB+ 更从容
-
 ## 本机插件
 
 在 LiberAstra「资源 → 插件」里安装并启用「Liber Speech」时：
 
-- 仓库里的 `services/speech` 由插件页安装后启动：`python -m uvicorn server:app`，端口 `5555`。语音和深度共用一份 Python 环境（含 PyTorch）。开发时在 `%LOCALAPPDATA%\LiberAstra\plugin-runtime`，安装包在 `%LOCALAPPDATA%\LiberAstra\data\plugins\runtime`。已经装过就不再重装。权重目录是 `data/plugins/speech/models`（Windows 安装包是 `%LOCALAPPDATA%\LiberAstra\data\plugins\speech\models`）。第一次合成时由服务自己下载到这个目录。
+- 仓库里的 `services/speech` 由插件页安装后启动：`python -m uvicorn speech_service.api.app:app`，端口 `5555`。语音和深度共用一份 Python 环境（含 PyTorch）。开发时在 `%LOCALAPPDATA%\LiberAstra\plugin-runtime`，安装包在 `%LOCALAPPDATA%\LiberAstra\data\plugins\runtime`。已经装过就不再重装。权重目录是 `data/plugins/speech/models`（Windows 安装包是 `%LOCALAPPDATA%\LiberAstra\data\plugins\speech\models`）。第一次合成时由服务自己下载到这个目录。
 - 已发布的 LiberSpeech 安装包在 `C:\Program Files\LiberSpeech`，用 `docker compose` 启动，权重留在安装包自己的 Docker 卷里。
 
-## 启动（补充）
+## 启动
 
-装过 `qwen-asr` 之后需要重新构建镜像，再 `docker compose up -d`。
+在显卡主机上进入本目录，先复制环境变量：
+
+```bash
+cp .env.example .env
+```
+
+装过 `qwen-asr` 之后需要重新构建镜像，再启动：
+
+```bash
+docker compose build
+docker compose up -d
+```
+
+`docker-compose.yml` 把宿主机的 `speech_service/` 和 `third_party/` 只读挂进容器。改服务源码后重启容器即可，不必每次重建镜像。改 `Dockerfile` 或 `requirements.txt` 才需要 `docker compose build`。
+
+默认端口是 `5555`。`NVIDIA_VISIBLE_DEVICES` 决定容器能看见哪一张卡。
 
 ## 环境变量
 
@@ -183,23 +134,4 @@ curl -X POST http://speech:5555/api/v2/vc/convert \
 
 ## Seed-VC 许可证
 
-`third_party/seed_vc/`（同步自 `LiberAstra/services/speech/third_party/seed_vc/`）来自 [Plachtaa/Seed-VC](https://github.com/Plachtaa/Seed-VC)，按 GPL-3.0 引入，许可证和上游 commit 见该目录的 `LICENSE` / `UPSTREAM.md`。分发安装包时需要一并提供许可证和源码说明；模型权重不随仓库分发。
-
-## 参考项目与上游原仓库
-
-- **参考项目原仓库**：https://github.com/liberalchang/Liber_SpeechAPI
-  - **版本关系说明**：本仓库当前 `main` 分支已于提交 `a374811` 切换为扁平生产树；早期分层参考版本（`src/liber_speech/{api,cli,config,engines}`）位于本仓库历史提交 `1ce00db` 及之前。
-- **本地分层参考树**：LiberAstra 仓库内 `参考项目/Liber_SpeechAPI`（保留历史提交 `1ce00db` 的 `src/liber_speech/` 分层结构）。
-- **当前生产实现**：本仓扁平树 / LiberAstra `services/speech`（围绕 LiberAstra 与 OpenClaw 的独立生产实现，接口形态参考原项目，并扩展了 v2 JSON API、Chatterbox 11 包、faster-whisper + Qwen3-ASR、Chatterbox VC / Seed-VC 与 Demucs 分离）。
-- **后端分层优化方案**：见 [docs/backend-layout-optimization.md](docs/backend-layout-optimization.md)（规划 `speech_service/` 分层包、VC 独立层级与 `uvicorn server:app` 兼容 shim，将在后续 Phase 2 实施）。
-
-### 上游引擎与核心依赖
-
-| 能力 | 上游项目 | 原仓库链接 | 备注 / 许可证 |
-| --- | --- | --- | --- |
-| TTS / VC | **Chatterbox**（Resemble AI） | https://github.com/resemble-ai/chatterbox | 11 个 TTS 合成包与 Chatterbox VC（MIT） |
-| ASR（主力） | **faster-whisper**（SYSTRAN） | https://github.com/SYSTRAN/faster-whisper | `large-v3` / `large-v3-turbo`（MIT） |
-| ASR（中文增强） | **Qwen3-ASR**（QwenLM） | https://github.com/QwenLM/Qwen3-ASR | `Qwen3-ASR-1.7B` + `Qwen3-ForcedAligner-0.6B`（Apache-2.0） |
-| VC（高级换音） | **Seed-VC**（Plachtaa） | https://github.com/Plachtaa/Seed-VC | V1 推理模块 vendored 至 `third_party/seed_vc/`（**GPL-3.0**） |
-| 音频分离 | **Demucs**（Meta / Facebook Research） | https://github.com/facebookresearch/demucs | `htdemucs` 人声/伴奏分离（MIT） |
-| 历史参考 ASR | **insanely-fast-whisper** | https://github.com/Vaibhavs10/insanely-fast-whisper | 原参考项目（`1ce00db`）曾用，当前生产已切换为 faster-whisper / Qwen3-ASR |
+`services/speech/third_party/seed_vc/` 来自 [Plachtaa/Seed-VC](https://github.com/Plachtaa/Seed-VC)，按 GPL-3.0 引入，许可证和上游 commit 见该目录的 `LICENSE` / `UPSTREAM.md`。分发安装包时需要一并提供许可证和源码说明；模型权重不随仓库分发。
